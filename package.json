@@ -30,10 +30,9 @@
   },
   "devDependencies": {
     "@angular/build": "^22.1.2",
-    "@angular/cli": "^22.1.0",
-    "@playwright/test": "^1.62.1",
-    "@angular/compiler-cli": "^22.1.0",
-    "@playwright/test": "^1.62.1",
+    "@angular/cli": "^22.0.7",
+    "@angular/compiler-cli": "^22.0.7",
+    "@playwright/test": "^1.62.0",
     "firebase-admin": "^14.2.0",
     "firebase-tools": "^15.25.1",
     "jsdom": "^29.1.1",
