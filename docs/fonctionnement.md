@@ -27,7 +27,7 @@ L'état est partagé en temps réel entre tous les membres via Firestore. Chaque
 
 ### Connexion
 
-L'app utilise Firebase Authentication (email + mot de passe). À l'ouverture, l'app affiche un écran de chargement animé pendant la vérification de la session, puis redirige vers :
+L'app utilise Firebase Authentication (email + mot de passe). À l'ouverture, l'app affiche un écran de chargement pendant la vérification de la session. L'image change selon le mois en cours (`public/<mois>.webp` : `janvier`, `fevrier`, …, `aout`, …, `decembre`, sans accents) ; si l'image du mois manque, `croissantsgirl.webp` est affichée à la place. L'app redirige ensuite vers :
 
 - L'écran de **connexion** si l'utilisateur n'est pas authentifié
 - L'**application** si la session est valide

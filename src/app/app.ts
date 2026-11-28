@@ -45,6 +45,21 @@ export class App {
 
   constructor() { checkForAppUpdate(); }
 
+  private static readonly MONTH_IMAGES = [
+    'janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin',
+    'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre',
+  ];
+  private static readonly FALLBACK_LOADING_IMAGE = 'croissantsgirl.webp';
+
+  // Calculé une seule fois au démarrage : l'image reste celle du mois de chargement.
+  readonly loadingImage = `${App.MONTH_IMAGES[new Date().getMonth()]}.webp`;
+
+  // Mois sans image dédiée dans public/ → image par défaut.
+  onLoadingImageError(event: Event) {
+    const img = event.target as HTMLImageElement;
+    if (!img.src.endsWith(App.FALLBACK_LOADING_IMAGE)) img.src = App.FALLBACK_LOADING_IMAGE;
+  }
+
   private touchStartX  = 0;
   private touchStartY  = 0;
   private swipeDir: 'h' | 'v' | null = null;
