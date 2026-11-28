@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.1.3 — 2026-11-28
+
+- fix: update
+
 ## v2.1.2 — 2026-07-29
 
 - fix: indicateur admin sur la liste de rotation
