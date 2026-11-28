@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.2.0 — 2026-11-28
+
+- feat: changement d'image par mois
+
 ## v2.1.3 — 2026-11-28
 
 - fix: update
