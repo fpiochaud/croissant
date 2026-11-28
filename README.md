@@ -106,8 +106,7 @@ Il nécessite les secrets GitHub suivants (voir section [Variables](#variables-e
 | `FIREBASE_MESSAGING_SENDER_ID` | Sender ID FCM |
 | `FIREBASE_APP_ID` | App ID Firebase |
 | `FIREBASE_VAPID_KEY` | Clé VAPID pour les notifications push |
-| `FIREBASE_SERVICE_ACCOUNT` | JSON du compte de service Firebase (pour les scripts Node.js) |
-| `FIREBASE_TOKEN` | Token CLI Firebase (pour le déploiement) |
+| `FIREBASE_SERVICE_ACCOUNT` | JSON du compte de service Firebase (scripts Node.js + déploiement Hosting) |
 
 ---
 
@@ -141,11 +140,7 @@ Toutes accessibles dans la [Console Firebase](https://console.firebase.google.co
 | `FIREBASE_VAPID_KEY` | Console Firebase → Cloud Messaging → Configuration du Web → Certificats push web → Clé publique |
 | `FIREBASE_SERVICE_ACCOUNT` | Console Firebase → Paramètres projet → Comptes de service → Générer une nouvelle clé privée (fichier JSON complet) |
 
-### Variable Firebase CLI
-
-| Variable | Comment l'obtenir |
-|---|---|
-| `FIREBASE_TOKEN` | En local : `firebase login:ci` — copier le token affiché |
+Le déploiement Hosting utilise aussi ce compte de service : il doit avoir le rôle **Firebase Hosting Admin** (Google Cloud Console → IAM).
 
 ### Variable GitHub Actions (automatique)
 

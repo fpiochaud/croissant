@@ -167,10 +167,15 @@ jobs:
       - name: Vérifier le contenu du build
         run: ls -la dist/croissant-angular/browser/ || echo "Dossier browser introuvable"
 
+      # FIREBASE_TOKEN (login:ci) est déprécié et expire : on s'authentifie avec le compte de service
       - name: Déployer sur Firebase Hosting
-        run: npx firebase-tools deploy --only hosting:croissant-lundi --project croissant-593e5 --non-interactive
         env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx firebase-tools deploy --only hosting:croissant-lundi --project croissant-593e5 --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
 
       - name: Commit, tag et push
         if: steps.version.outputs.version != 'none'
