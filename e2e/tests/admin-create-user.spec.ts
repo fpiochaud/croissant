@@ -16,6 +16,9 @@ test.describe('Admin — création d\'utilisateur', () => {
   });
 
   test('crée un compte en attente, puis l\'ajoute à la rotation à la première connexion', async ({ page }) => {
+    // Deux connexions complètes (admin puis nouvel utilisateur) : dépasse
+    // régulièrement le timeout par défaut de 30 s sur une machine lente.
+    test.setTimeout(90_000);
     await loginAsAdmin(page);
     await page.locator('[data-testid="nav-admin"]').click();
 

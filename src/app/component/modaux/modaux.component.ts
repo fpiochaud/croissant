@@ -37,17 +37,6 @@ export class ModauxComponent {
   resetStatus = signal<'idle' | 'sending' | 'sent' | 'error'>('idle');
 
   constructor() {
-    // Formulaire vierge à chaque ouverture de la modal de création d'utilisateur
-    effect(() => {
-      if (this.croissant.showCreateUserModal()) {
-        this.newName.set('');
-        this.newInitials.set('');
-        this.newEmail.set('');
-        this.newColor.set('c1');
-        this.createError.set(null);
-      }
-    });
-
     // Ferme la modal si la personne éditée a été supprimée
     effect(() => {
       const ep = this.editPerson();
@@ -193,8 +182,21 @@ export class ModauxComponent {
     this.croissant.closeModals();
   }
 
+  // Le formulaire est vidé à la fermeture et non à l'ouverture : un effect()
+  // sur l'ouverture s'exécute en différé et pouvait effacer une saisie déjà
+  // commencée (course observée en e2e sur le build statique).
   closeCreateModal() {
-    if (!this.creating()) this.croissant.showCreateUserModal.set(false);
+    if (this.creating()) return;
+    this.croissant.showCreateUserModal.set(false);
+    this.resetCreateForm();
+  }
+
+  private resetCreateForm() {
+    this.newName.set('');
+    this.newInitials.set('');
+    this.newEmail.set('');
+    this.newColor.set('c1');
+    this.createError.set(null);
   }
 
   // Pré-remplit les initiales à partir du nom tant que l'admin ne les a pas saisies.
@@ -231,6 +233,7 @@ export class ModauxComponent {
     try {
       await this.croissant.createUser({ name, initials, email, color: this.newColor() });
       this.croissant.showCreateUserModal.set(false);
+      this.resetCreateForm();
       this.croissant.adminNotice.set(`Compte créé — email de définition du mot de passe envoyé à ${email}.`);
     } catch (err) {
       console.error('[modaux] createUser failed:', err);
