@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { initializeApp, FirebaseApp } from 'firebase/app';
+import { initializeApp, deleteApp, FirebaseApp } from 'firebase/app';
 import {
   getFirestore, doc, collection,
   onSnapshot, setDoc, updateDoc, addDoc, deleteDoc, getDoc, getDocFromServer, getDocs,
@@ -8,7 +8,8 @@ import {
 } from 'firebase/firestore';
 import { getMessaging, getToken, deleteToken, onMessage, Messaging } from 'firebase/messaging';
 import {
-  getAuth, signInWithEmailAndPassword, signOut,
+  getAuth, initializeAuth, inMemoryPersistence, signInWithEmailAndPassword, signOut,
+  createUserWithEmailAndPassword, sendPasswordResetEmail,
   onAuthStateChanged, Auth, User, connectAuthEmulator,
 } from 'firebase/auth';
 import { environment } from '../environments/environment';
@@ -27,6 +28,20 @@ export interface UserProfile {
   role: string;
   lastLogin?: any;
   appVersion?: string;
+  // 'pending' = compte créé par un admin, en attente de première connexion
+  // (pas encore de fiche dans persons). Absent sur les comptes historiques.
+  status?: 'pending' | 'active';
+  name?: string;
+  initials?: string;
+  color?: string;
+  createdAt?: any;
+}
+
+export interface NewUserData {
+  name: string;
+  initials: string;
+  color: string;
+  email: string;
 }
 
 export interface AppState {
@@ -42,6 +57,13 @@ export interface AppState {
 
 function encodeEmail(email: string): string {
   return email.toLowerCase().replace('@', '_at_').replace(/\./g, '_dot_');
+}
+
+// Mot de passe jetable : jamais communiqué, l'utilisateur définit le sien via
+// l'email de réinitialisation envoyé juste après la création du compte.
+function randomPassword(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes));
 }
 
 @Injectable({ providedIn: 'root' })
@@ -76,10 +98,13 @@ export class CroissantService {
   syncStatus  = signal<'syncing' | 'online' | 'offline'>('syncing');
   activeTab   = signal<'rotation' | 'remplacement' | 'historique' | 'rappels' | 'params' | 'admin'>('rotation');
   users       = signal<UserProfile[]>([]);
+  pendingDeletionEmails = signal<Set<string>>(new Set());
   showAddModal  = signal(false);
   showEditModal = signal(false);
   editPerson    = signal<Person | null>(null);
   personToDelete  = signal<Person | null>(null);
+  showCreateUserModal = signal(false);
+  adminNotice   = signal<string | null>(null);
   fcmStatus     = signal<'idle' | 'pending' | 'granted' | 'denied'>('idle');
 
   // Auth
@@ -146,8 +171,13 @@ export class CroissantService {
         });
       } else {
         role = userSnap.data()?.['role'] ?? 'member';
-        await setDoc(userRef, { lastLogin: serverTimestamp(), appVersion: APP_VERSION }, { merge: true });
+        const firstLogin = userSnap.data()?.['status'] === 'pending';
+        await setDoc(userRef, {
+          lastLogin: serverTimestamp(), appVersion: APP_VERSION,
+          ...(firstLogin ? { status: 'active', firstLoginAt: serverTimestamp() } : {}),
+        }, { merge: true });
       }
+      const profile = userSnap.exists() ? userSnap.data() : undefined;
 
       this.currentUser.set(user);
       this.isAdmin.set(role === 'admin');
@@ -160,7 +190,7 @@ export class CroissantService {
       }
 
       // Création du membre en arrière-plan (nouveaux utilisateurs uniquement)
-      this.addPersonFromEmail(user.email ?? '').catch(e =>
+      this.addPersonFromEmail(user.email ?? '', profile).catch(e =>
         console.error('[auth] addPersonFromEmail failed:', e)
       );
     });
@@ -260,6 +290,14 @@ export class CroissantService {
       const users = snap.docs.map(d => ({ id: d.id, ...d.data() } as UserProfile));
       this.users.set(users);
     });
+
+    if (this.isAdmin()) {
+      onSnapshot(collection(this.db, 'pendingDeletions'), (snap) => {
+        this.pendingDeletionEmails.set(new Set(
+          snap.docs.map(d => (d.data()['email'] as string | undefined)?.toLowerCase()).filter((e): e is string => !!e)
+        ));
+      });
+    }
 
     this.subscribeHistory();
   }
@@ -454,7 +492,7 @@ export class CroissantService {
     batch.commit();
   }
 
-  private async addPersonFromEmail(email: string) {
+  private async addPersonFromEmail(email: string, profile?: Record<string, any>) {
     if (!email) return;
 
     // Ne pas créer de doublon si un membre avec cet email existe déjà
@@ -463,7 +501,12 @@ export class CroissantService {
     );
     if (!existing.empty) return;
 
-    const { name, initials } = derivePersonFromEmail(email);
+    // Profil pré-rempli par l'admin lors de la création du compte (createUser),
+    // sinon dérivé de l'email.
+    const derived = derivePersonFromEmail(email);
+    const name: string = profile?.['name'] || derived.name;
+    const initials: string = profile?.['initials'] || derived.initials;
+    const color: string = profile?.['color'] || 'c1';
 
     // Rang = après le dernier de la liste
     const lastSnap = await getDocs(
@@ -472,8 +515,56 @@ export class CroissantService {
     const rank = lastSnap.empty ? 0 : ((lastSnap.docs[0].data()['rank'] as number) ?? 0) + 1;
 
     await addDoc(collection(this.db, 'teams', this.teamId, 'persons'), {
-      name, initials, color: 'c1', status: 'ok', rank, orderBase: rank, email,
+      name, initials, color, status: 'ok', rank, orderBase: rank, email,
       createdAt: serverTimestamp(),
+    });
+  }
+
+  // Crée le compte Firebase Auth d'un nouvel utilisateur depuis l'écran admin.
+  // createUserWithEmailAndPassword connecte automatiquement le compte créé :
+  // on passe donc par une instance Firebase secondaire (persistance mémoire)
+  // pour ne pas déconnecter l'admin. Le profil users/{uid} est écrit par cette
+  // session secondaire (le nouvel utilisateur écrit son propre doc), ce qui
+  // reste compatible avec les règles Firestore sans droit d'écriture admin.
+  // La fiche persons n'est créée qu'à la première connexion (addPersonFromEmail).
+  async createUser(data: NewUserData): Promise<void> {
+    const email = data.email.trim().toLowerCase();
+    const secondary = initializeApp(environment.firebase, `create-user-${Date.now()}`);
+    try {
+      const secondaryAuth = initializeAuth(secondary, { persistence: inMemoryPersistence });
+      const secondaryDb = getFirestore(secondary);
+      if (environment.useEmulators) {
+        connectFirestoreEmulator(secondaryDb, 'localhost', 8080);
+        connectAuthEmulator(secondaryAuth, 'http://localhost:9099', { disableWarnings: true });
+      }
+
+      const cred = await createUserWithEmailAndPassword(secondaryAuth, email, randomPassword());
+      await setDoc(doc(secondaryDb, 'users', cred.user.uid), {
+        email, role: 'member', status: 'pending',
+        name: data.name, initials: data.initials, color: data.color,
+        notifPrefs: { eve: true, morning: true },
+        createdAt: serverTimestamp(),
+        createdBy: this.currentUser()?.email ?? null,
+      });
+      await signOut(secondaryAuth);
+    } finally {
+      await deleteApp(secondary);
+    }
+
+    await sendPasswordResetEmail(this.auth, email);
+  }
+
+  resendPasswordEmail(email: string): Promise<void> {
+    return sendPasswordResetEmail(this.auth, email);
+  }
+
+  // Annule un compte en attente : même circuit que la suppression d'un membre
+  // (delete-users.js supprime le compte Auth + users/{uid} le dimanche).
+  async cancelPendingUser(user: UserProfile): Promise<void> {
+    await setDoc(doc(this.db, 'pendingDeletions', encodeEmail(user.email)), {
+      email: user.email,
+      personName: user.name ?? user.email,
+      requestedAt: serverTimestamp(),
     });
   }
 

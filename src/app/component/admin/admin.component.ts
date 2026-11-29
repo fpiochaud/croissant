@@ -51,6 +51,17 @@ export class AdminComponent {
 
   currentVersion = APP_VERSION;
 
+  // Comptes créés depuis l'admin mais jamais connectés : pas encore de fiche
+  // persons, donc invisibles ailleurs dans l'app tant qu'ils ne se sont pas
+  // connectés une première fois (voir CroissantService.createUser).
+  pendingUsers = computed<UserProfile[]>(() => {
+    const deleting = this.croissant.pendingDeletionEmails();
+    return this.croissant.users()
+      .filter(u => u.status === 'pending' && !deleting.has(u.email?.toLowerCase()))
+      .sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email));
+  });
+
+
   // Progression du cycle courant vers la prochaine resynchronisation orderBase
   // (voir rotateOnce / passedSinceSync). Dérivé de rows() (déjà filtré contre
   // les membres actuels), pour rester cohérent après une suppression en
@@ -102,6 +113,27 @@ export class AdminComponent {
 
   deletePerson(person: Person) {
     this.croissant.personToDelete.set(person);
+  }
+
+  openCreateModal() {
+    this.croissant.showCreateUserModal.set(true);
+    setTimeout(() => document.getElementById('create-user-name')?.focus(), 0);
+  }
+
+  async resendEmail(user: UserProfile) {
+    try {
+      await this.croissant.resendPasswordEmail(user.email);
+      this.croissant.adminNotice.set(`Email renvoyé à ${user.email}.`);
+    } catch (err) {
+      console.error('[admin] resendPasswordEmail failed:', err);
+      this.croissant.adminNotice.set(`Échec de l'envoi à ${user.email}.`);
+    }
+  }
+
+  async cancelPendingUser(user: UserProfile) {
+    if (!confirm(`Annuler la création du compte ${user.email} ?`)) return;
+    await this.croissant.cancelPendingUser(user);
+    this.croissant.adminNotice.set(`Compte ${user.email} annulé.`);
   }
 
   async forceRotation() {

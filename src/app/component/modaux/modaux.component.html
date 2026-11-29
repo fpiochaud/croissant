@@ -71,11 +71,20 @@
 				</div>
 			</div>
 			<div style="display:flex;gap:8px;margin-top:8px;">
+				<button class="btn btn-outline" type="button" data-testid="edit-cancel" (click)="cancelEdit()" style="flex:1;">Annuler</button>
 				<button class="btn btn-primary" (click)="saveEdit()" style="flex:1;">Enregistrer</button>
 				@if (croissant.isAdmin()) {
+					@if (editPerson()?.email) {
+						<button class="btn btn-outline" type="button" data-testid="edit-reset-password" title="Envoyer un email de réinitialisation du mot de passe" [disabled]="resetStatus() === 'sending'" (click)="resetPassword()" style="flex:none;width:auto;padding:13px 18px;">🔑</button>
+					}
 					<button class="btn btn-outline" (click)="deletePerson()" style="flex:none;width:auto;padding:13px 18px;color:var(--red);border-color:var(--red);">🗑</button>
 				}
 			</div>
+			@if (resetStatus() === 'sent') {
+				<div class="reset-feedback" data-testid="edit-reset-feedback">✉️ Email de réinitialisation envoyé à {{ editPerson()?.email }}.</div>
+			} @else if (resetStatus() === 'error') {
+				<div class="reset-feedback reset-feedback-error" data-testid="edit-reset-feedback">Échec de l'envoi de l'email de réinitialisation.</div>
+			}
 		</div>
 	</div>
 </div>
@@ -103,6 +112,45 @@
 		<div class="modal-body">
 			<div id="manual-list" style="display:flex;flex-direction:column;gap:8px;"></div>
 			<button class="btn btn-primary" (click)="confirmManualSwap()" style="margin-top:12px;">Confirmer ✓</button>
+		</div>
+	</div>
+</div>
+
+<!-- MODAL CRÉATION D'UTILISATEUR (admin) -->
+<div class="modal-overlay" [class.open]="croissant.showCreateUserModal()" id="create-user-modal" (click)="closeCreateModal()">
+	<div class="modal" (click)="$event.stopPropagation()">
+		<div class="modal-handle"></div>
+		<div class="modal-title">Créer un utilisateur</div>
+		<div class="modal-body">
+			<div class="field"><label for="create-user-name">Prénom et nom</label>
+				<input type="text" id="create-user-name" placeholder="ex. Sophie Lemaire" maxlength="40"
+					[value]="newName()" (input)="onNameInput($any($event.target).value)">
+			</div>
+			<div class="field"><label for="create-user-initials">Initiales (2 lettres)</label>
+				<input type="text" id="create-user-initials" placeholder="SL" maxlength="2" style="text-transform:uppercase"
+					[value]="newInitials()" (input)="newInitials.set($any($event.target).value)">
+			</div>
+			<div class="field"><label for="create-user-email">Email</label>
+				<input type="email" id="create-user-email" placeholder="sophie@example.com"
+					[value]="newEmail()" (input)="newEmail.set($any($event.target).value)">
+			</div>
+			<div class="field"><label>Couleur</label>
+				<div class="color-picker">
+					@for (c of colors; track c) {
+						<div class="color-dot" [ngClass]="c" [class.selected]="newColor() === c" (click)="newColor.set(c)"></div>
+					}
+				</div>
+			</div>
+			<p class="create-hint">Un email lui sera envoyé pour définir son mot de passe. Il rejoindra la rotation à sa première connexion.</p>
+			@if (createError()) {
+				<div class="create-error" data-testid="create-user-error">{{ createError() }}</div>
+			}
+			<div style="display:flex;gap:8px;">
+				<button class="btn btn-outline" type="button" data-testid="create-user-cancel" [disabled]="creating()" (click)="closeCreateModal()" style="flex:1;">Annuler</button>
+				<button class="btn btn-primary" type="button" data-testid="create-user-submit" [disabled]="creating()" (click)="createUser()" style="flex:1;">
+					{{ creating() ? 'Création…' : 'Créer et envoyer l\'email ✓' }}
+				</button>
+			</div>
 		</div>
 	</div>
 </div>
