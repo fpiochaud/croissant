@@ -130,3 +130,15 @@ export async function createUserDoc(uid: string, email: string): Promise<void> {
     notifPrefs: { eve: true, morning: true, swap: true },
   });
 }
+
+/** Lit le profil users/{uid} correspondant à un email. */
+export async function getUserDocByEmail(email: string): Promise<Record<string, unknown> | null> {
+  const snap = await db().collection('users').where('email', '==', email).limit(1).get();
+  return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+}
+
+/** Fixe le mot de passe d'un compte Auth (simule la réinitialisation par email). */
+export async function setAuthPassword(email: string, password: string): Promise<void> {
+  const user = await auth().getUserByEmail(email);
+  await auth().updateUser(user.uid, { password });
+}

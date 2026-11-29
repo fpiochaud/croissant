@@ -197,11 +197,30 @@ Les fonctionnalités suivantes sont **exclusivement réservées aux administrate
 
 | Action | Détail |
 |---|---|
+| **Créer un utilisateur** | Bouton "➕ Créer un utilisateur" dans l'onglet Admin. Saisie du nom, des initiales (pré-remplies depuis le nom), de l'e-mail et de la couleur. Voir « Création d'un compte utilisateur » ci-dessous |
 | **Ajouter un membre** | Bouton "+" dans l'onglet Rotation. Saisie du nom, des initiales, de l'e-mail (optionnel) et choix d'une couleur parmi 16 |
 | **Modifier n'importe quel membre** | Le bouton ✏️ avec bordure orange permet d'éditer la fiche de n'importe quel membre (pas seulement la sienne) |
+| **Réinitialiser le mot de passe** | Bouton 🔑 dans la modal d'édition d'un membre (à côté de 🗑, visible seulement si le membre a un e-mail) : envoie l'e-mail Firebase de réinitialisation du mot de passe. Une confirmation s'affiche dans la modal |
 | **Supprimer un membre** | Bouton 🗑️ disponible sur chaque fiche. Une popup de confirmation s'affiche avant la suppression définitive. L'action est irréversible |
 
 > Un membre non-admin peut uniquement modifier **sa propre fiche** (bouton ✏️ sans bordure orange).
+
+### Création d'un compte utilisateur
+
+Depuis l'onglet Admin, la création d'un utilisateur :
+
+1. crée le compte **Firebase Authentication** (mot de passe aléatoire jamais communiqué) ;
+2. crée le profil `users/{uid}` avec `status: 'pending'` et les nom / initiales / couleur saisis ;
+3. envoie à l'utilisateur l'**e-mail de réinitialisation de mot de passe** Firebase, qui lui permet de définir son mot de passe.
+
+Tant qu'il ne s'est pas connecté, l'utilisateur **n'apparaît que dans l'onglet Admin**, dans la section « En attente de première connexion » (pas de fiche dans `persons`, donc absent de la rotation, des remplacements et des rappels). Depuis cette section l'admin peut :
+
+- 📧 **renvoyer l'e-mail** de définition du mot de passe ;
+- 🗑️ **annuler la création** : une entrée `pendingDeletions` est créée et le compte est supprimé par `delete-users.js` le dimanche suivant (comme pour un membre supprimé).
+
+À sa **première connexion**, `status` passe à `active` et l'utilisateur est ajouté **en fin de liste de rotation** avec le nom, les initiales et la couleur saisis par l'admin.
+
+> Le compte est créé côté client via une instance Firebase secondaire, pour ne pas déconnecter l'admin (`createUserWithEmailAndPassword` connecte automatiquement le compte créé). Aucune Cloud Function n'est nécessaire.
 
 ### Statut d'un membre (édition)
 
@@ -313,6 +332,10 @@ Un document par utilisateur authentifié (clé = uid Firebase Auth).
 |---|---|---|
 | `email` | string | E-mail de l'utilisateur |
 | `role` | string | `member` ou `admin` |
+| `status` | string | `pending` (créé par un admin, jamais connecté) ou `active` (optionnel — absent sur les comptes créés par auto-inscription) |
+| `name` / `initials` / `color` | string | Fiche saisie par l'admin à la création, reprise dans `persons` à la première connexion (optionnel) |
+| `createdBy` | string | E-mail de l'admin qui a créé le compte (optionnel) |
+| `firstLoginAt` | timestamp | Date de première connexion d'un compte créé par un admin (optionnel) |
 | `notifPrefs.eve` | boolean | Préférence rappel veille |
 | `notifPrefs.morning` | boolean | Préférence rappel matin |
 | `darkMode` | boolean | Préférence mode sombre (optionnel) |

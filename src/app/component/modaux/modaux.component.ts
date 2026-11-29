@@ -1,9 +1,21 @@
 import { Component, signal, effect, inject } from '@angular/core';
+import { NgClass } from '@angular/common';
 import { CroissantService, Person } from '../../croissant.service';
+
+const COLORS = Array.from({ length: 16 }, (_, i) => `c${i + 1}`);
+
+function authErrorMessage(err: any): string {
+  switch (err?.code) {
+    case 'auth/email-already-in-use': return 'Un compte existe déjà avec cet email.';
+    case 'auth/invalid-email':        return 'Email invalide.';
+    case 'auth/network-request-failed': return 'Erreur réseau. Réessayez.';
+    default: return 'Erreur lors de la création du compte.';
+  }
+}
 
 @Component({
   selector: 'croissant-modaux',
-  imports: [],
+  imports: [NgClass],
   templateUrl: './modaux.component.html',
   styleUrl: './modaux.component.css',
 })
@@ -15,7 +27,27 @@ export class ModauxComponent {
   personToDelete  = this.croissant.personToDelete;
   color = signal('c1');
 
+  colors = COLORS;
+  newName = signal('');
+  newInitials = signal('');
+  newEmail = signal('');
+  newColor = signal('c1');
+  creating = signal(false);
+  createError = signal<string | null>(null);
+  resetStatus = signal<'idle' | 'sending' | 'sent' | 'error'>('idle');
+
   constructor() {
+    // Formulaire vierge à chaque ouverture de la modal de création d'utilisateur
+    effect(() => {
+      if (this.croissant.showCreateUserModal()) {
+        this.newName.set('');
+        this.newInitials.set('');
+        this.newEmail.set('');
+        this.newColor.set('c1');
+        this.createError.set(null);
+      }
+    });
+
     // Ferme la modal si la personne éditée a été supprimée
     effect(() => {
       const ep = this.editPerson();
@@ -29,6 +61,7 @@ export class ModauxComponent {
     effect(() => {
       const ep = this.editPerson();
       if (ep && this.showEditModal()) {
+        this.resetStatus.set('idle');
         this.color.set(ep.color ?? 'c1');
         setTimeout(() => {
           const nameInput = document.getElementById('edit-name') as HTMLInputElement | null;
@@ -120,6 +153,24 @@ export class ModauxComponent {
     this.croissant.editPerson.set(null);
   }
 
+  async resetPassword() {
+    const email = this.editPerson()?.email;
+    if (!email || this.resetStatus() === 'sending') return;
+    this.resetStatus.set('sending');
+    try {
+      await this.croissant.resendPasswordEmail(email);
+      this.resetStatus.set('sent');
+    } catch (err) {
+      console.error('[modaux] resetPassword failed:', err);
+      this.resetStatus.set('error');
+    }
+  }
+
+  cancelEdit() {
+    this.croissant.closeModals();
+    this.croissant.editPerson.set(null);
+  }
+
   deletePerson() {
     const ep = this.editPerson();
     if (ep) this.croissant.personToDelete.set(ep);
@@ -140,5 +191,52 @@ export class ModauxComponent {
 
   confirmManualSwap() {
     this.croissant.closeModals();
+  }
+
+  closeCreateModal() {
+    if (!this.creating()) this.croissant.showCreateUserModal.set(false);
+  }
+
+  // Pré-remplit les initiales à partir du nom tant que l'admin ne les a pas saisies.
+  onNameInput(value: string) {
+    const previousAuto = this.autoInitials(this.newName());
+    this.newName.set(value);
+    if (!this.newInitials() || this.newInitials() === previousAuto) {
+      this.newInitials.set(this.autoInitials(value));
+    }
+  }
+
+  private autoInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '';
+    const letters = parts.length === 1 ? parts[0].slice(0, 2) : parts[0][0] + parts[parts.length - 1][0];
+    return letters.toUpperCase();
+  }
+
+  async createUser() {
+    const name = this.newName().trim();
+    const initials = this.newInitials().trim().toUpperCase();
+    const email = this.newEmail().trim().toLowerCase();
+    if (!name || !initials || !email) {
+      this.createError.set('Nom, initiales et email sont obligatoires.');
+      return;
+    }
+    if (this.croissant.state().persons.some(p => p.email?.toLowerCase() === email)) {
+      this.createError.set('Un membre utilise déjà cet email.');
+      return;
+    }
+
+    this.creating.set(true);
+    this.createError.set(null);
+    try {
+      await this.croissant.createUser({ name, initials, email, color: this.newColor() });
+      this.croissant.showCreateUserModal.set(false);
+      this.croissant.adminNotice.set(`Compte créé — email de définition du mot de passe envoyé à ${email}.`);
+    } catch (err) {
+      console.error('[modaux] createUser failed:', err);
+      this.createError.set(authErrorMessage(err));
+    } finally {
+      this.creating.set(false);
+    }
   }
 }

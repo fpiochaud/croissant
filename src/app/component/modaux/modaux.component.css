@@ -1,0 +1,5 @@
+.create-hint { font-size: 12px; color: var(--text-hint); margin: 4px 0 10px; }
+.create-error { font-size: 13px; color: var(--red); margin-bottom: 10px; }
+
+.reset-feedback { font-size: 13px; color: var(--green); margin-top: 10px; text-align: center; }
+.reset-feedback-error { color: var(--red); }

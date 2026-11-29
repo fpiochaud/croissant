@@ -1,5 +1,33 @@
 <div class="tab" [class.active]="croissant.activeTab() === 'admin'" id="tab-admin">
 	<div class="section-pad">
+		<button class="btn btn-outline admin-create-btn" type="button" data-testid="create-user-btn" (click)="openCreateModal()">➕ Créer un utilisateur</button>
+		@if (croissant.adminNotice()) {
+			<div class="admin-notice" data-testid="admin-notice">
+				<span>{{ croissant.adminNotice() }}</span>
+				<button type="button" class="notice-close" (click)="croissant.adminNotice.set(null)">✕</button>
+			</div>
+		}
+		@if (pendingUsers().length > 0) {
+			<div class="sec-label">En attente de première connexion ({{ pendingUsers().length }})</div>
+			<div id="pending-list">
+				@for (user of pendingUsers(); track user.id) {
+					<div class="person-card pending-card" [attr.data-email]="user.email">
+						<div class="rank-badge" [ngClass]="user.color ?? 'c1'">{{ user.initials ?? '?' }}</div>
+						<div class="person-info">
+							<div class="person-name">{{ user.name ?? user.email }}</div>
+							<div class="person-meta">
+								<div>✉️ {{ user.email }}</div>
+								<div class="pending-badge">⏳ En attente de première connexion</div>
+							</div>
+						</div>
+						<div class="card-actions">
+							<button class="card-btn" title="Renvoyer l'email de mot de passe" (click)="resendEmail(user)">📧</button>
+							<button class="card-btn card-btn-delete" title="Annuler la création" (click)="cancelPendingUser(user)">🗑️</button>
+						</div>
+					</div>
+				}
+			</div>
+		}
 		<div class="sec-label">Utilisateurs ({{ rows().length }})</div>
 		<div class="sync-progress">🔄 {{ syncProgress().passed }}/{{ syncProgress().total }} passés avant resynchronisation</div>
 		@if (isDev) {
