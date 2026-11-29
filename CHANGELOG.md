@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.3.0 — 2026-11-29
+
+- fix: test e2e
+- feat: modif admin
+
 ## v2.2.1 — 2026-11-28
 
 - fix: typescript
