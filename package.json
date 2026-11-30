@@ -35,7 +35,7 @@
     "@playwright/test": "^1.62.1",
     "firebase-admin": "^14.2.0",
     "firebase-tools": "^15.25.1",
-    "jsdom": "^29.1.1",
+    "jsdom": "^31.0.1",
     "prettier": "^3.9.6",
     "serve": "^14.2.6",
     "typescript": "~6.0.0",
